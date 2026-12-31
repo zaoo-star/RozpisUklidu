@@ -1,0 +1,43 @@
+name: Build APK Moje úklidy
+
+on:
+  push:
+    branches: [android]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Uložit APK do větve android-apk
+        run: |
+          cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/MojeUklidy-nepodepsane.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          cp $BT/lib/apksigner.jar /tmp/apksigner.jar
+          cp $BT/zipalign /tmp/zipalign
+          git config user.name "Zaoo"
+          git config user.email "zaoo@post.cz"
+          git checkout --orphan android-apk
+          git rm -rq --cached .
+          cp /tmp/MojeUklidy-nepodepsane.apk /tmp/apksigner.jar /tmp/zipalign .
+          echo "build ${{ github.run_number }} z ${{ github.sha }}" > build.txt
+          git add MojeUklidy-nepodepsane.apk apksigner.jar zipalign build.txt
+          git commit -qm "APK build ${{ github.run_number }}"
+          git push -f origin android-apk
