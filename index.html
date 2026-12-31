@@ -1411,6 +1411,7 @@
         .lic-msg { min-height: 20px; font-size: 14px; font-weight: 600; margin-top: 8px; text-align: center; }
         .lic-msg.err { color: #b42318; }
         .lic-msg.ok { color: #15803d; }
+        .lic-apk { display: block; color: var(--accent); font-size: 15px; padding: 6px 0 12px; text-decoration: none; }
     </style>
 </head>
 <body>
@@ -1431,6 +1432,7 @@
                 <button class="lic-btn solid" id="licActivate">Aktivovat</button>
                 <div class="lic-msg" id="licMsg"></div>
             </div>
+            <a class="lic-apk" id="licApk" href="MojeUklidy.apk" style="display:none">Máš Android? <b>Stáhni si appku (APK)</b></a>
         </div>
     </div>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1735,7 +1737,7 @@
         </button>
     </div>
 
-    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">24</span></div>
+    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">25</span></div>
 
     <div class="sync-indicator" id="syncIndicator">
         <span class="sync-icon">🔄</span> <span class="sync-text">Ukládám...</span>
@@ -2946,6 +2948,12 @@
                 exportDate: new Date().toISOString()
             };
             const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+            if (ANDROID) {
+                saveFileToPhone(new File([blob], 'uklidy_zaloha_' + localISODate(0) + '.json', {type: 'application/json'}));
+                updateBackupReminder();
+                showToastText('Záloha uložena do složky Stažené soubory ✓');
+                return;
+            }
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
@@ -3263,6 +3271,11 @@
             return [...new Uint8Array(buf)].slice(0, 8).map(b => LIC_ALPH[b % 32]).join('');
         }
         async function licGetDevice() {
+            if (typeof window.UklidyAndroid !== 'undefined' && window.UklidyAndroid.deviceId) {
+                // v APK: kód odvozený z ID telefonu – vydrží i smazání dat a přeinstalování
+                const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('dev|' + window.UklidyAndroid.deviceId()));
+                return [...new Uint8Array(buf)].slice(0, 6).map(b => LIC_ALPH[b % 32]).join('');
+            }
             let d = '';
             try { d = localStorage.getItem('licDevice') || ''; } catch (e) {}
             if (!d) d = (await idbGet('licDevice')) || '';
@@ -3307,6 +3320,7 @@
             msg.className = 'lic-msg ok'; msg.textContent = 'Hotovo, appka je aktivovaná ✓';
             setTimeout(() => document.getElementById('licLock').classList.add('hidden'), 700);
         }
+        if (!window.UklidyAndroid && /Android/i.test(navigator.userAgent)) document.getElementById('licApk').style.display = 'block';
         document.getElementById('licActivate').addEventListener('click', licActivate);
         document.getElementById('licInput').addEventListener('keydown', e => { if (e.key === 'Enter') licActivate(); });
         document.getElementById('licInput').addEventListener('input', function() {
@@ -3315,7 +3329,10 @@
         });
         document.getElementById('licCopy').addEventListener('click', async function() {
             const txt = licFormat(licDevice, 3);
-            try { await navigator.clipboard.writeText(txt); this.textContent = 'Zkopírováno ✓'; }
+            try {
+                if (window.UklidyAndroid) window.UklidyAndroid.copy(txt); else await navigator.clipboard.writeText(txt);
+                this.textContent = 'Zkopírováno ✓';
+            }
             catch (e) { this.textContent = 'Kód: ' + txt; }
             setTimeout(() => { this.textContent = 'Zkopírovat kód'; }, 2000);
         });
@@ -3722,7 +3739,23 @@
             return downloadedSet().has(id);
         }
 
+        // V Android appce (APK) ukládá a sdílí soubory Android, ne prohlížeč
+        const ANDROID = (typeof window.UklidyAndroid !== 'undefined') ? window.UklidyAndroid : null;
+        function fileToBase64(file) {
+            return file.arrayBuffer().then(buf => {
+                const bytes = new Uint8Array(buf); let bin = '';
+                for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+                return btoa(bin);
+            });
+        }
         function saveFileToPhone(file) {
+            if (ANDROID) {
+                fileToBase64(file).then(b64 => {
+                    const res = ANDROID.saveFile(file.name, file.type || 'application/octet-stream', b64);
+                    if (res !== 'ok') showAlert('Soubor se nepodařilo uložit. ' + (res || ''));
+                });
+                return;
+            }
             const url = URL.createObjectURL(file);
             const a = document.createElement('a');
             a.href = url;
@@ -3743,6 +3776,7 @@
         }
 
         function canShareFiles() {
+            if (ANDROID) return true;
             try {
                 return !!(navigator.canShare && navigator.canShare({files: [new File(['x'], 'a.pdf', {type: 'application/pdf'})]}));
             } catch (e) { return false; }
@@ -3755,6 +3789,11 @@
 
         document.getElementById('btnViewerShare').addEventListener('click', function() {
             withPdf(this, 'Připravuju…', async (file, inv) => {
+                if (ANDROID) {
+                    const b64 = await fileToBase64(file);
+                    ANDROID.shareFile(file.name, 'application/pdf', b64, docTitle(inv) + ' ' + inv.number + ' – ' + Number(inv.total || 0).toLocaleString('cs-CZ') + ' Kč');
+                    return;
+                }
                 await navigator.share({files: [file], title: docTitle(inv) + ' ' + inv.number,
                     text: docTitle(inv) + ' ' + inv.number + ' – ' + Number(inv.total || 0).toLocaleString('cs-CZ') + ' Kč'});
             });
@@ -4196,7 +4235,7 @@
             const row = document.getElementById('installRow');
             const btn = document.getElementById('btnInstall');
             const hint = document.getElementById('installHint');
-            if (isStandalone) { row.style.display = 'none'; return; }
+            if (isStandalone || ANDROID) { row.style.display = 'none'; return; }
             row.style.display = '';
             if (installPrompt) {
                 btn.style.display = '';
