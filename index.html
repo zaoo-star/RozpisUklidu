@@ -1695,7 +1695,7 @@
         </button>
     </div>
 
-    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">22</span></div>
+    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">23</span></div>
 
     <div class="sync-indicator" id="syncIndicator">
         <span class="sync-icon">🔄</span> <span class="sync-text">Ukládám...</span>
@@ -1999,6 +1999,12 @@
                 lsKmPrice = isNaN(lsK) ? 7 : lsK;
             } catch(e) {}
 
+            // faktury: z IndexedDB, jinak z localStorage (dřív než případné save())
+            let lsInvoices = [];
+            try { lsInvoices = JSON.parse(localStorage.getItem('invoices')) || []; } catch (e) {}
+            if (!Array.isArray(lsInvoices)) lsInvoices = [];
+            const idbInv = idbData && Array.isArray(idbData.invoices) ? idbData.invoices : [];
+            invoices = idbInv.length >= lsInvoices.length ? idbInv : lsInvoices;
             if (!Array.isArray(lsCleanings)) lsCleanings = [];
             if (!Array.isArray(lsClients)) lsClients = [];
             if (idbData && Array.isArray(idbData.cleanings) && idbData.cleanings.length >= lsCleanings.length) {
@@ -2018,12 +2024,6 @@
                 kmPrice = (typeof idbData.kmPrice === 'number') ? idbData.kmPrice : 7;
             }
 
-            // faktury: z IndexedDB, jinak z localStorage
-            let lsInvoices = [];
-            try { lsInvoices = JSON.parse(localStorage.getItem('invoices')) || []; } catch (e) {}
-            if (!Array.isArray(lsInvoices)) lsInvoices = [];
-            const idbInv = idbData && Array.isArray(idbData.invoices) ? idbData.invoices : [];
-            invoices = idbInv.length >= lsInvoices.length ? idbInv : lsInvoices;
             migrateCachedInvoices();
 
             dataLoaded = true;

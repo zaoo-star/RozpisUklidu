@@ -1,5 +1,5 @@
 // Moje úklidy – offline režim. Při změně souborů zvyš číslo verze.
-const CACHE = 'uklidy-v22';
+const CACHE = 'uklidy-v23';
 const FILES = [
   './',
   './index.html',
