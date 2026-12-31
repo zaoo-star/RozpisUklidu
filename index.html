@@ -840,6 +840,128 @@
 
         .check-row input { width: 22px; height: 22px; accent-color: var(--accent); }
 
+        /* ---------- Seznam / Kalendář ---------- */
+        .view-switch {
+            display: flex;
+            gap: 4px;
+            margin: 16px 16px 0;
+            padding: 4px;
+            background: #dfe6e2;
+            border-radius: 999px;
+        }
+
+        .view-btn {
+            flex: 1;
+            padding: 9px 8px;
+            border: none;
+            border-radius: 999px;
+            background: transparent;
+            color: var(--muted);
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .view-btn.active { background: var(--surface); color: var(--text); }
+
+        .cal-card {
+            margin: 14px 16px 0;
+            padding: 14px 12px 12px;
+            background: var(--surface);
+            border-radius: var(--radius);
+        }
+
+        .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+        .cal-title { text-align: center; font-weight: 800; font-size: 1.15rem; line-height: 1.25; }
+        .cal-month-sum { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+
+        .cal-nav {
+            width: 44px;
+            height: 44px;
+            border: none;
+            border-radius: 50%;
+            background: var(--surface-2);
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .cal-nav .ico { transform: rotate(90deg); }
+        .cal-nav.cal-next .ico { transform: rotate(-90deg); }
+
+        .cal-weekdays, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .cal-weekdays span { text-align: center; font-size: 0.8rem; font-weight: 700; color: var(--muted); padding-bottom: 4px; }
+        .cal-weekdays span:nth-child(n+6) { color: #9aa5a0; }
+
+        .cal-day {
+            position: relative;
+            min-height: 52px;
+            padding: 6px 2px 4px;
+            border: none;
+            border-radius: 12px;
+            background: transparent;
+            font-family: inherit;
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .cal-day.empty { visibility: hidden; pointer-events: none; }
+        .cal-day .num { font-size: 0.98rem; font-weight: 700; line-height: 1.2; }
+        .cal-day.weekend .num { color: var(--muted); }
+        .cal-day.has { background: var(--surface-2); }
+        .cal-day.today .num {
+            background: var(--text);
+            color: #fff;
+            border-radius: 999px;
+            min-width: 26px;
+            padding: 0 4px;
+        }
+        .cal-day.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+
+        .cal-dots { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; max-width: 34px; }
+        .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+        .dot-planned { background: var(--blue); }
+        .dot-unpaid { background: var(--gold); }
+        .dot-paid { background: #8fb59c; }
+        .cal-more { font-size: 0.65rem; font-weight: 800; color: var(--muted); line-height: 7px; }
+
+        .cal-legend {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 4px 14px;
+            margin-top: 12px;
+            font-size: 0.82rem;
+            color: var(--muted);
+        }
+
+        .cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+        .cal-today {
+            display: block;
+            margin: 10px auto 0;
+            padding: 6px 14px;
+            border: none;
+            border-radius: 999px;
+            background: transparent;
+            color: var(--accent);
+            font-family: inherit;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .cal-add-wrap { padding: 0 16px; }
+        .cal-add { width: 100%; justify-content: center; height: 50px; }
+        .cal-empty-day { margin: 0 16px 10px; color: var(--muted); }
+
         /* Připomínka zálohy */
         .backup-banner {
             display: none;
@@ -1331,6 +1453,39 @@
         </div>
     </div>
 
+    <div class="view-switch" role="tablist" aria-label="Zobrazení úklidů">
+        <button class="view-btn active" id="btnListMode" role="tab" aria-selected="true">Seznam</button>
+        <button class="view-btn" id="btnCalMode" role="tab" aria-selected="false">Kalendář</button>
+    </div>
+
+    <div id="calendarMode" style="display:none">
+        <div class="cal-card">
+            <div class="cal-head">
+                <button class="cal-nav" id="calPrev" aria-label="Předchozí měsíc"><svg class="ico"><use href="#i-chevron"/></svg></button>
+                <div class="cal-title">
+                    <div id="calMonthLabel"></div>
+                    <div class="cal-month-sum" id="calMonthSum"></div>
+                </div>
+                <button class="cal-nav cal-next" id="calNext" aria-label="Další měsíc"><svg class="ico"><use href="#i-chevron"/></svg></button>
+            </div>
+            <div class="cal-weekdays"><span>Po</span><span>Út</span><span>St</span><span>Čt</span><span>Pá</span><span>So</span><span>Ne</span></div>
+            <div class="cal-grid" id="calGrid"></div>
+            <div class="cal-legend">
+                <span><i class="dot dot-planned"></i>Naplánovaný</span>
+                <span><i class="dot dot-unpaid"></i>Nezaplacený</span>
+                <span><i class="dot dot-paid"></i>Zaplacený</span>
+            </div>
+            <button class="cal-today" id="calToday">Dnes</button>
+        </div>
+
+        <div class="section-title" id="calDayTitle"></div>
+        <div class="cleaning-list" id="calDayList"></div>
+        <div class="cal-add-wrap">
+            <button class="btn-soft cal-add" id="calAddBtn"></button>
+        </div>
+    </div>
+
+    <div id="listMode">
     <div id="plannedSection" style="display:none">
         <div class="section-title">Naplánované <span class="section-count" id="plannedCount"></span></div>
         <div class="cleaning-list" id="plannedList"></div>
@@ -1351,6 +1506,7 @@
         <span id="historyToggleText">Zobrazit historii</span> (<span id="historyCount">0</span>)
     </div>
     <div class="cleaning-list history-list" id="historyList"></div>
+    </div><!-- /listMode -->
 
     <div class="menu">
         <div class="help-box">
@@ -1475,6 +1631,7 @@
                 <p><strong>Přehled podle adres</strong> – kolikrát jsi kde byla a kolik jsi tam vydělala.</p>
                 <p><strong>Přidat na plochu</strong> – v Nastavení. Appka pak má vlastní ikonu a funguje i bez internetu.</p>
                 <p><strong>Faktury</strong> – nahoře přepni na „Faktury“, dej „Nová faktura“ a zaškrtni hotové úklidy. Faktury jsou za heslem – zadá se jednou na každém telefonu. Faktura se objeví mezi fakturami a vidí ji každý, kdo zná heslo. „Zaplaceno“ může dát jen ten, kdo fakturu vytvořil – faktura se pak přesune do Zaplacených a úklidy se samy označí jako zaplacené. „Zobrazit“ → „Stáhnout PDF“ fakturu uloží do telefonu (složka Stažené soubory). Faktury si schovávej aspoň 3 roky – u každé tvé faktury appka ukazuje, jestli ji už máš uloženou. Při vytváření můžeš zvolit „Jen já“ – takovou fakturu ostatní neuvidí. Faktury, které jsi ještě neotevřela, mají štítek NOVÁ.</p>
+                <p><strong>Kalendář</strong> – nahoře přepni Seznam / Kalendář. Tečky ve dnech: modrá naplánovaný, žlutá nezaplacený, zelená zaplacený úklid. Ťukni na den a uvidíš jeho úklidy, tlačítkem dole přidáš úklid rovnou na ten den. Měsíce přepínáš šipkami nebo tahem prstu.</p>
                 <p><strong>Výdělek po měsících</strong> – kolik jsi který měsíc vydělala a souhrn za celý rok (hodí se k daňovému přiznání).</p>
                 <p><strong>Záloha</strong> – data jsou jen v telefonu. „Uložit“ stáhne všechna data do souboru, „Načíst“ je ze souboru vrátí. Když jsi zálohu dlouho neudělala, appka ti to připomene.</p>
             </div>
@@ -1553,7 +1710,7 @@
         </button>
     </div>
 
-    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">19</span></div>
+    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">20</span></div>
 
     <div class="sync-indicator" id="syncIndicator">
         <span class="sync-icon">🔄</span> <span class="sync-text">Ukládám...</span>
@@ -2124,6 +2281,8 @@
             // Total stats (all cleanings including paid)
             updateTotalStats();
 
+            renderCalendar();
+
             // Add event listeners to cards
             document.querySelectorAll('[data-action]').forEach(btn => {
                 btn.onclick = function() {
@@ -2135,6 +2294,121 @@
                 };
             });
         }
+
+        // =================== KALENDÁŘ ===================
+        const MESICE_1P = ['leden','únor','březen','duben','květen','červen','červenec','srpen','září','říjen','listopad','prosinec'];
+        let calYear = new Date().getFullYear();
+        let calMonth = new Date().getMonth();
+        let calSelected = localISODate(0);
+
+        function cleaningStatus(c) {
+            if (c.paid) return 'paid';
+            return c.date > localISODate(0) ? 'planned' : 'unpaid';
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calGrid');
+            if (!grid) return;
+            const byDay = {};
+            cleanings.forEach(c => { if (c.date) (byDay[c.date.slice(0, 10)] = byDay[c.date.slice(0, 10)] || []).push(c); });
+
+            const name = MESICE_1P[calMonth];
+            document.getElementById('calMonthLabel').textContent = name.charAt(0).toUpperCase() + name.slice(1) + ' ' + calYear;
+            const prefix = calYear + '-' + String(calMonth + 1).padStart(2, '0');
+            const inMonth = cleanings.filter(c => c.date && c.date.startsWith(prefix));
+            const sum = inMonth.reduce((t, c) => t + (c.price || 0), 0);
+            document.getElementById('calMonthSum').textContent = inMonth.length
+                ? pocetUklidu(inMonth.length) + (sum ? ' · ' + sum.toLocaleString('cs-CZ') + ' Kč' : '')
+                : 'Žádné úklidy';
+
+            const first = new Date(calYear, calMonth, 1);
+            const offset = (first.getDay() + 6) % 7; // pondělí = 0
+            const days = new Date(calYear, calMonth + 1, 0).getDate();
+            const today = localISODate(0);
+            let html = '';
+            for (let i = 0; i < offset; i++) html += '<span class="cal-day empty"></span>';
+            for (let d = 1; d <= days; d++) {
+                const iso = prefix + '-' + String(d).padStart(2, '0');
+                const list = byDay[iso] || [];
+                const wd = (offset + d - 1) % 7;
+                const order = {planned: 0, unpaid: 1, paid: 2};
+                const dots = list.map(cleaningStatus).sort((a, b) => order[a] - order[b]);
+                const cls = ['cal-day', list.length ? 'has' : '', iso === today ? 'today' : '', iso === calSelected ? 'selected' : '', wd >= 5 ? 'weekend' : ''].join(' ');
+                const label = d + '. ' + (calMonth + 1) + '.' + (list.length ? ', ' + pocetUklidu(list.length) : '');
+                html += `<button class="${cls}" data-day="${iso}" aria-label="${label}">
+                    <span class="num">${d}</span>
+                    <span class="cal-dots">${dots.slice(0, 3).map(t => '<i class="dot dot-' + t + '"></i>').join('')}${dots.length > 3 ? '<span class="cal-more">+' + (dots.length - 3) + '</span>' : ''}</span>
+                </button>`;
+            }
+            grid.innerHTML = html;
+            renderCalendarDay(byDay[calSelected] || []);
+        }
+
+        function renderCalendarDay(list) {
+            const dt = parseLocalDate(calSelected);
+            const label = dt.toLocaleDateString('cs-CZ', {weekday: 'long', day: 'numeric', month: 'long'});
+            document.getElementById('calDayTitle').innerHTML = esc(label.charAt(0).toUpperCase() + label.slice(1)) +
+                (list.length ? ' <span class="section-count">' + list.length + '</span>' : '');
+            const box = document.getElementById('calDayList');
+            const sorted = list.slice().sort((a, b) => String(a.time || '99').localeCompare(String(b.time || '99'))); // bez času na konec
+            box.innerHTML = sorted.length
+                ? sorted.map(c => cardHTML(c, cleaningStatus(c))).join('')
+                : '<p class="cal-empty-day">Tento den nic není.</p>';
+            const future = calSelected > localISODate(0);
+            const short = dt.getDate() + '. ' + (dt.getMonth() + 1) + '.';
+            document.getElementById('calAddBtn').textContent = future ? '+ Naplánovat úklid na ' + short : '+ Přidat hotový úklid z ' + short;
+        }
+
+        function setUklidyMode(mode) {
+            const cal = mode === 'cal';
+            document.getElementById('calendarMode').style.display = cal ? '' : 'none';
+            document.getElementById('listMode').style.display = cal ? 'none' : '';
+            document.getElementById('btnCalMode').classList.toggle('active', cal);
+            document.getElementById('btnListMode').classList.toggle('active', !cal);
+            document.getElementById('btnCalMode').setAttribute('aria-selected', cal);
+            document.getElementById('btnListMode').setAttribute('aria-selected', !cal);
+            try { localStorage.setItem('uklidyView', cal ? 'cal' : 'list'); } catch (e) {}
+        }
+
+        function shiftMonth(delta) {
+            calMonth += delta;
+            if (calMonth < 0) { calMonth = 11; calYear--; }
+            if (calMonth > 11) { calMonth = 0; calYear++; }
+            render();
+        }
+
+        document.getElementById('btnListMode').addEventListener('click', () => setUklidyMode('list'));
+        document.getElementById('btnCalMode').addEventListener('click', () => setUklidyMode('cal'));
+        document.getElementById('calPrev').addEventListener('click', () => shiftMonth(-1));
+        document.getElementById('calNext').addEventListener('click', () => shiftMonth(1));
+        document.getElementById('calToday').addEventListener('click', () => {
+            const n = new Date();
+            calYear = n.getFullYear(); calMonth = n.getMonth(); calSelected = localISODate(0);
+            render();
+        });
+        document.getElementById('calGrid').addEventListener('click', e => {
+            const b = e.target.closest('[data-day]');
+            if (!b) return;
+            calSelected = b.dataset.day;
+            render();
+        });
+        document.getElementById('calAddBtn').addEventListener('click', () => {
+            openModal(calSelected > localISODate(0) ? 'plan' : 'done');
+            document.getElementById('inputDate').value = calSelected;
+        });
+        // posun měsíce tahem prstu
+        (function() {
+            let x0 = null;
+            const g = document.getElementById('calGrid');
+            g.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, {passive: true});
+            g.addEventListener('touchend', e => {
+                if (x0 === null) return;
+                const dx = e.changedTouches[0].clientX - x0;
+                x0 = null;
+                if (Math.abs(dx) > 60) shiftMonth(dx < 0 ? 1 : -1);
+            }, {passive: true});
+        })();
+        try { if (localStorage.getItem('uklidyView') === 'cal') setUklidyMode('cal'); } catch (e) {}
 
         function updateTotalStats() {
             const all = cleanings;
