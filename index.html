@@ -1390,9 +1390,49 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { transition: none !important; animation: none !important; }
         }
+
+        /* ---------- aktivace (zámek na jeden telefon) ---------- */
+        .lic-lock { position: fixed; inset: 0; z-index: 9999; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; overflow-y: auto; }
+        .lic-lock.hidden { display: none; }
+        .lic-box { width: 100%; max-width: 380px; text-align: center; }
+        .lic-icon { width: 96px; height: 96px; border-radius: 24px; border: 3px solid #e6c36a; object-fit: cover; }
+        .lic-title { font-size: 28px; font-weight: 800; margin: 14px 0 4px; }
+        .lic-sub { color: var(--muted); font-size: 15px; line-height: 1.45; margin-bottom: 22px; }
+        .lic-card { background: #fff; border-radius: 20px; padding: 20px; margin-bottom: 14px; text-align: left; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+        .lic-step { font-size: 13px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
+        .lic-text { font-size: 15px; line-height: 1.45; color: var(--text); margin-bottom: 12px; }
+        .lic-device { font-size: 34px; font-weight: 800; letter-spacing: .12em; text-align: center; background: var(--accent-soft); color: var(--accent); border-radius: 14px; padding: 12px 0; margin-bottom: 10px; user-select: all; }
+        .lic-btn { width: 100%; min-height: 50px; border: 0; border-radius: 14px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+        .lic-btn.soft { background: var(--accent-soft); color: var(--accent); }
+        .lic-btn.solid { background: var(--accent); color: #fff; }
+        .lic-btn:disabled { opacity: .6; }
+        .lic-input { width: 100%; min-height: 54px; border: 2px solid #d5dedb; border-radius: 14px; font: inherit; font-size: 24px; font-weight: 700; letter-spacing: .1em; text-align: center; text-transform: uppercase; margin-bottom: 10px; box-sizing: border-box; }
+        .lic-input:focus { outline: none; border-color: var(--accent); }
+        .lic-msg { min-height: 20px; font-size: 14px; font-weight: 600; margin-top: 8px; text-align: center; }
+        .lic-msg.err { color: #b42318; }
+        .lic-msg.ok { color: #15803d; }
     </style>
 </head>
 <body>
+    <div class="lic-lock" id="licLock">
+        <div class="lic-box">
+            <img class="lic-icon" src="icons/icon-192.png" alt="">
+            <div class="lic-title">Moje úklidy</div>
+            <div class="lic-sub">Než začneš, appku je potřeba jednou aktivovat.</div>
+            <div class="lic-card">
+                <div class="lic-step">1. Kód tvého telefonu</div>
+                <div class="lic-text">Pošli tento kód na Facebook stránku <b>3Dz</b>. Dostaneš od nás aktivační kód.</div>
+                <div class="lic-device" id="licDevice">…</div>
+                <button class="lic-btn soft" id="licCopy">Zkopírovat kód</button>
+            </div>
+            <div class="lic-card">
+                <div class="lic-step">2. Aktivační kód</div>
+                <input class="lic-input" id="licInput" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
+                <button class="lic-btn solid" id="licActivate">Aktivovat</button>
+                <div class="lic-msg" id="licMsg"></div>
+            </div>
+        </div>
+    </div>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <defs>
             <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
@@ -1695,7 +1735,7 @@
         </button>
     </div>
 
-    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">23</span></div>
+    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">24</span></div>
 
     <div class="sync-indicator" id="syncIndicator">
         <span class="sync-icon">🔄</span> <span class="sync-text">Ukládám...</span>
@@ -3212,6 +3252,74 @@
             if (e.target === this) hideConfirm();
         });
 
+        // ---------- Aktivace: appka běží jen na telefonu, pro který je kód ----------
+        const LIC_SECRET = '741a3736c18e588872c218507badeb6d';
+        const LIC_ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let licDevice = '';
+        function licNorm(t) { return String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+        function licFormat(t, n) { t = licNorm(t); return t.slice(0, n) + '-' + t.slice(n); }
+        async function licExpected(dev) {
+            const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(LIC_SECRET + '|' + licNorm(dev)));
+            return [...new Uint8Array(buf)].slice(0, 8).map(b => LIC_ALPH[b % 32]).join('');
+        }
+        async function licGetDevice() {
+            let d = '';
+            try { d = localStorage.getItem('licDevice') || ''; } catch (e) {}
+            if (!d) d = (await idbGet('licDevice')) || '';
+            if (!/^[A-Z2-9]{6}$/.test(d)) {
+                const r = crypto.getRandomValues(new Uint8Array(6));
+                d = [...r].map(b => LIC_ALPH[b % 32]).join('');
+            }
+            try { localStorage.setItem('licDevice', d); } catch (e) {}
+            idbSet('licDevice', d);
+            return d;
+        }
+        async function licCheck() {
+            const lock = document.getElementById('licLock');
+            if (!window.crypto || !crypto.subtle) {
+                document.getElementById('licDevice').textContent = '—';
+                document.getElementById('licMsg').className = 'lic-msg err';
+                document.getElementById('licMsg').textContent = 'Otevři appku přes internetovou adresu (https).';
+                return;
+            }
+            licDevice = await licGetDevice();
+            document.getElementById('licDevice').textContent = licFormat(licDevice, 3);
+            let saved = '';
+            try { saved = localStorage.getItem('licCode') || ''; } catch (e) {}
+            if (!saved) saved = (await idbGet('licCode')) || '';
+            if (saved && licNorm(saved) === await licExpected(licDevice)) {
+                try { localStorage.setItem('licCode', saved); } catch (e) {}
+                idbSet('licCode', saved);
+                lock.classList.add('hidden');
+            }
+        }
+        async function licActivate() {
+            const msg = document.getElementById('licMsg');
+            const code = licNorm(document.getElementById('licInput').value);
+            if (code.length !== 8) { msg.className = 'lic-msg err'; msg.textContent = 'Aktivační kód má 8 znaků.'; return; }
+            if (code !== await licExpected(licDevice)) {
+                msg.className = 'lic-msg err';
+                msg.textContent = 'Tenhle kód nepatří k tomuto telefonu. Zkontroluj ho, prosím.';
+                return;
+            }
+            try { localStorage.setItem('licCode', code); } catch (e) {}
+            await idbSet('licCode', code);
+            msg.className = 'lic-msg ok'; msg.textContent = 'Hotovo, appka je aktivovaná ✓';
+            setTimeout(() => document.getElementById('licLock').classList.add('hidden'), 700);
+        }
+        document.getElementById('licActivate').addEventListener('click', licActivate);
+        document.getElementById('licInput').addEventListener('keydown', e => { if (e.key === 'Enter') licActivate(); });
+        document.getElementById('licInput').addEventListener('input', function() {
+            const t = licNorm(this.value).slice(0, 8);
+            this.value = t.length > 4 ? t.slice(0, 4) + '-' + t.slice(4) : t;
+        });
+        document.getElementById('licCopy').addEventListener('click', async function() {
+            const txt = licFormat(licDevice, 3);
+            try { await navigator.clipboard.writeText(txt); this.textContent = 'Zkopírováno ✓'; }
+            catch (e) { this.textContent = 'Kód: ' + txt; }
+            setTimeout(() => { this.textContent = 'Zkopírovat kód'; }, 2000);
+        });
+
         // Init - požádat o trvalé úložiště a načíst data
         (async function init() {
             // Požádat prohlížeč o trvalé úložiště (data se nesmažou při čištění)
@@ -3233,6 +3341,7 @@
                 console.error('IndexedDB se nepodařilo otevřít, používám jen localStorage');
             }
             
+            await licCheck();
             await loadData();
         })();
 
