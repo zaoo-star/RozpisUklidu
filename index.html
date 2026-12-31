@@ -1009,6 +1009,12 @@
         }
 
         .year-title { font-weight: 800; font-size: 1.1rem; }
+        .year-pdf { width: 100%; justify-content: center; margin-top: 12px; height: 46px; }
+        .tax-h1 { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+        .tax-sub { color: #555; margin-bottom: 18px; }
+        .tax-h2 { font-size: 15px; font-weight: 800; margin: 22px 0 6px; }
+        .doc tr.tax-total td { font-weight: 800; border-top: 2px solid #111; border-bottom: none; }
+        .tax-note { font-size: 12px; color: #555; margin-top: 8px; }
 
         .year-grid {
             display: grid;
@@ -1631,6 +1637,7 @@
                 <p><strong>Přehled podle adres</strong> – kolikrát jsi kde byla a kolik jsi tam vydělala.</p>
                 <p><strong>Přidat na plochu</strong> – v Nastavení. Appka pak má vlastní ikonu a funguje i bez internetu.</p>
                 <p><strong>Faktury</strong> – nahoře přepni na „Faktury“, dej „Nová faktura“ a zaškrtni hotové úklidy. Faktury jsou za heslem – zadá se jednou na každém telefonu. Faktura se objeví mezi fakturami a vidí ji každý, kdo zná heslo. „Zaplaceno“ může dát jen ten, kdo fakturu vytvořil – faktura se pak přesune do Zaplacených a úklidy se samy označí jako zaplacené. „Zobrazit“ → „Stáhnout PDF“ fakturu uloží do telefonu (složka Stažené soubory). Faktury si schovávej aspoň 3 roky – u každé tvé faktury appka ukazuje, jestli ji už máš uloženou. Při vytváření můžeš zvolit „Jen já“ – takovou fakturu ostatní neuvidí. Faktury, které jsi ještě neotevřela, mají štítek NOVÁ.</p>
+                <p><strong>Přehled pro daně</strong> – ve „Výdělek po měsících“ je u každého roku tlačítko, které stáhne PDF s příjmy a náklady po měsících a za ním všechny tvoje faktury z toho roku. Příjmy se počítají podle data zaplacení.</p>
                 <p><strong>Kalendář</strong> – nahoře přepni Seznam / Kalendář. Tečky ve dnech: modrá naplánovaný, žlutá nezaplacený, zelená zaplacený úklid. Ťukni na den a uvidíš jeho úklidy, tlačítkem dole přidáš úklid rovnou na ten den. Měsíce přepínáš šipkami nebo tahem prstu.</p>
                 <p><strong>Výdělek po měsících</strong> – kolik jsi který měsíc vydělala a souhrn za celý rok (hodí se k daňovému přiznání).</p>
                 <p><strong>Záloha</strong> – data jsou jen v telefonu. „Uložit“ stáhne všechna data do souboru, „Načíst“ je ze souboru vrátí. Když jsi zálohu dlouho neudělala, appka ti to připomene.</p>
@@ -1710,7 +1717,7 @@
         </button>
     </div>
 
-    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">20</span></div>
+    <div class="footer">Vytvořil Zaoo · verze <span id="appVersion">21</span></div>
 
     <div class="sync-indicator" id="syncIndicator">
         <span class="sync-icon">🔄</span> <span class="sync-text">Ukládám...</span>
@@ -2549,6 +2556,7 @@
                                 <div><div class="v" style="color:var(--red)">${kc(t.expenses)}</div><div class="l">Náklady</div></div>
                                 <div><div class="v" style="color:var(--green)">${kc(t.income - t.expenses)}</div><div class="l">Čistý</div></div>
                             </div>
+                            <button class="btn-soft year-pdf" data-year="${y}">${icon('download', 'ico-sm')}Stáhnout přehled pro daně (PDF)</button>
                         </div>
                         ${yk.map(k => {
                             const m = months[k];
@@ -2572,6 +2580,90 @@
                     </div>`;
             }).join('');
         }
+
+        // ---------- Přehled pro daně (PDF) ----------
+        // příjem se počítá k datu zaplacení (daňová evidence), náklady k datu úklidu
+        function taxDateOf(c) {
+            return c.paidAt ? localISOFromDate(new Date(c.paidAt)) : c.date;
+        }
+
+        function localISOFromDate(d) {
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+
+        function taxReportHTML(year) {
+            const y = String(year);
+            const kc2 = v => Number(v || 0).toLocaleString('cs-CZ', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' Kč';
+            const rows = MESICE.map(() => ({income: 0, expenses: 0, count: 0}));
+            cleanings.forEach(c => {
+                if (c.paid && taxDateOf(c) && taxDateOf(c).startsWith(y)) {
+                    const m = rows[parseInt(taxDateOf(c).slice(5, 7), 10) - 1];
+                    m.income += c.price || 0;
+                    m.count++;
+                }
+                if (c.date && c.date.startsWith(y) && c.date <= localISODate(0)) {
+                    rows[parseInt(c.date.slice(5, 7), 10) - 1].expenses += c.expenses || 0;
+                }
+            });
+            const tot = rows.reduce((a, m) => ({income: a.income + m.income, expenses: a.expenses + m.expenses, count: a.count + m.count}), {income: 0, expenses: 0, count: 0});
+            const unpaid = cleanings.filter(c => !c.paid && c.date && c.date.startsWith(y) && c.date <= localISODate(0));
+            const unpaidSum = unpaid.reduce((a, c) => a + (c.price || 0), 0);
+            const sup = (invSettings && invSettings.supplier) || {};
+            const myInv = invoices.filter(i => isMine(i) && String(i.issueDate || '').startsWith(y))
+                .sort((a, b) => String(a.number).localeCompare(String(b.number)));
+            return `
+                <div class="tax-h1">Přehled příjmů a výdajů za rok ${y}</div>
+                <div class="tax-sub">${sup.name ? esc(sup.name) + (sup.ico ? ', IČO ' + esc(sup.ico) : '') + ' · ' : ''}vytvořeno ${new Date().toLocaleDateString('cs-CZ')} v aplikaci Moje úklidy</div>
+                <table>
+                    <thead><tr><th>Měsíc</th><th class="num">Zaplacené úklidy</th><th class="num">Příjmy</th><th class="num">Náklady</th><th class="num">Rozdíl</th></tr></thead>
+                    <tbody>
+                        ${rows.map((m, i) => `<tr><td>${MESICE[i]}</td><td class="num">${m.count || '–'}</td><td class="num">${m.income ? kc2(m.income) : '–'}</td><td class="num">${m.expenses ? kc2(m.expenses) : '–'}</td><td class="num">${(m.income || m.expenses) ? kc2(m.income - m.expenses) : '–'}</td></tr>`).join('')}
+                        <tr class="tax-total"><td>Celkem ${y}</td><td class="num">${tot.count}</td><td class="num">${kc2(tot.income)}</td><td class="num">${kc2(tot.expenses)}</td><td class="num">${kc2(tot.income - tot.expenses)}</td></tr>
+                    </tbody>
+                </table>
+                <p class="tax-note">Příjmy jsou podle data zaplacení, náklady podle data úklidu.${unpaid.length ? ' Nezaplaceno k dnešnímu dni: ' + pocetUklidu(unpaid.length) + ' za ' + kc2(unpaidSum) + ' – do příjmů se započítá až po zaplacení.' : ''}</p>
+                <div class="tax-h2">Vystavené faktury v roce ${y}</div>
+                ${myInv.length ? `
+                <table>
+                    <thead><tr><th>Číslo</th><th>Vystaveno</th><th>Odběratel</th><th>Stav</th><th class="num">Částka</th></tr></thead>
+                    <tbody>
+                        ${myInv.map(i => `<tr><td>${esc(i.number)}</td><td>${parseLocalDate(i.issueDate).toLocaleDateString('cs-CZ')}</td><td>${esc((i.customer || {}).name || '')}</td><td>${i.status === 'paid' ? 'zaplaceno ' + (i.paidAt ? new Date(i.paidAt).toLocaleDateString('cs-CZ') : '') : 'nezaplaceno'}</td><td class="num">${kc2(i.total)}</td></tr>`).join('')}
+                    </tbody>
+                </table>
+                <p class="tax-note">Faktury jsou celé na dalších stránkách tohoto PDF.</p>` : `<p class="tax-note">${invUnlocked() ? 'V tomto roce jsi nevystavila žádnou fakturu.' : 'Faktury nejsou odemčené heslem, proto tu nejsou.'}</p>`}
+                <p class="tax-note" style="margin-top:22px">Pomocný přehled z aplikace, nenahrazuje daňové přiznání ani daňovou evidenci. Ověř si čísla s účetní.</p>`;
+        }
+
+        async function downloadTaxReport(year, btn) {
+            const label = btn.innerHTML;
+            btn.disabled = true;
+            btn.textContent = 'Připravuju PDF…';
+            try {
+                if (invUnlocked()) { try { await syncInvoices(true); } catch (e) {} }
+                const pdf = await newPdf();
+                await addHtmlToPdf(pdf, taxReportHTML(year), false);
+                const myInv = invoices.filter(i => isMine(i) && String(i.issueDate || '').startsWith(String(year)))
+                    .sort((a, b) => String(a.number).localeCompare(String(b.number)));
+                for (let i = 0; i < myInv.length; i++) {
+                    btn.textContent = 'Přidávám faktury ' + (i + 1) + '/' + myInv.length + '…';
+                    await addHtmlToPdf(pdf, invoiceDocHTML(myInv[i]), true);
+                }
+                pdf.setProperties({title: 'Přehled příjmů a výdajů ' + year, creator: 'Moje úklidy'});
+                saveFileToPhone(new File([pdf.output('blob')], 'Prehled-pro-dane-' + year + '.pdf', {type: 'application/pdf'}));
+                showToastText('Přehled uložen do složky Stažené soubory ✓');
+            } catch (e) {
+                console.warn(e);
+                showAlert(navigator.onLine ? 'Přehled se nepodařilo vytvořit, zkus to znovu.' : 'Na první vytvoření PDF je potřeba internet.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = label;
+            }
+        }
+
+        document.getElementById('monthsList').addEventListener('click', e => {
+            const b = e.target.closest('.year-pdf');
+            if (b) downloadTaxReport(b.dataset.year, b);
+        });
 
         // ---------- Připomínka zálohy ----------
         const DAY = 24 * 60 * 60 * 1000;
@@ -3610,12 +3702,11 @@
             return asciiOnly(docTitle(inv)).replace(/\s+/g, '-') + '-' + String(inv.number || '').replace(/[^0-9A-Za-z-]/g, '') + '.pdf';
         }
 
-        async function makeInvoicePdf(inv) {
-            await loadPdfLibs();
-            if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        // vykreslí HTML (A4) do PDF; první stránku přidá jen když už PDF něco obsahuje
+        async function addHtmlToPdf(pdf, innerHtml, startNewPage) {
             const holder = document.createElement('div');
             holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff;';
-            holder.innerHTML = '<div class="doc doc-a4">' + invoiceDocHTML(inv) + '</div>';
+            holder.innerHTML = '<div class="doc doc-a4">' + innerHtml + '</div>';
             document.body.appendChild(holder);
             let canvas;
             try {
@@ -3623,8 +3714,6 @@
             } finally {
                 holder.remove();
             }
-            const {jsPDF} = window.jspdf;
-            const pdf = new jsPDF({unit: 'mm', format: 'a4', orientation: 'portrait', compress: true});
             const margin = 8, pageW = 210 - 2 * margin, pageH = 297 - 2 * margin;
             const pxPerMm = canvas.width / pageW;
             const slicePx = Math.floor(pageH * pxPerMm);
@@ -3637,9 +3726,21 @@
                 ctx.fillStyle = '#fff';
                 ctx.fillRect(0, 0, part.width, part.height);
                 ctx.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
-                if (page > 0) pdf.addPage();
+                if (page > 0 || startNewPage) pdf.addPage();
                 pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', margin, margin, pageW, h / pxPerMm);
             }
+        }
+
+        async function newPdf() {
+            await loadPdfLibs();
+            if (document.fonts && document.fonts.ready) await document.fonts.ready;
+            const {jsPDF} = window.jspdf;
+            return new jsPDF({unit: 'mm', format: 'a4', orientation: 'portrait', compress: true});
+        }
+
+        async function makeInvoicePdf(inv) {
+            const pdf = await newPdf();
+            await addHtmlToPdf(pdf, invoiceDocHTML(inv), false);
             pdf.setProperties({title: docTitle(inv) + ' ' + inv.number, creator: 'Moje úklidy'});
             return new File([pdf.output('blob')], invoiceFileName(inv), {type: 'application/pdf'});
         }
